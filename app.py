@@ -51,12 +51,12 @@ MAX_STAGED_ITEMS = 50
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     """Application factory for PROGRAM 04 — THE REVIEW PIPELINE."""
+    Config.ensure_directories()
     app = Flask(__name__)
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
 
-    Config.ensure_directories()
     db_path = Path(app.config.get("DATABASE_PATH", Config.DATABASE_PATH))
     init_db(db_path)
 

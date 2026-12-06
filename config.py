@@ -17,8 +17,12 @@ class Config:
     APP_SUBTITLE = "AI-Assisted Code Review, Refactoring & Quality Scoring"
 
     BASE_DIR = BASE_DIR
-    INSTANCE_DIR = BASE_DIR / "instance"
-    REPORTS_DIR = BASE_DIR / "reports"
+    IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) or not os.access(
+        BASE_DIR, os.W_OK
+    )
+    _WRITABLE_ROOT = Path("/tmp/review-pipeline") if IS_VERCEL else BASE_DIR
+    INSTANCE_DIR = _WRITABLE_ROOT / "instance"
+    REPORTS_DIR = Path(os.environ.get("REPORTS_DIR", str(_WRITABLE_ROOT / "reports")))
     PROMPTS_DIR = BASE_DIR / "prompts"
     EXAMPLES_DIR = BASE_DIR / "examples"
 
