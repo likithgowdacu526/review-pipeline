@@ -56,9 +56,22 @@ class Config:
 
     @classmethod
     def ensure_directories(cls) -> None:
-        """Create required runtime directories if missing."""
-        cls.INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
-        cls.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        """Create required runtime directories if missing, falling back to /tmp if read-only."""
+        try:
+            cls.INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
+            cls.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+            # Verify directory is actually writable (handles overlayfs edge cases)
+            probe = cls.INSTANCE_DIR / ".write_check"
+            probe.write_text("", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+        except OSError:
+            fallback_root = Path("/tmp/review-pipeline")
+            cls.INSTANCE_DIR = fallback_root / "instance"
+            cls.REPORTS_DIR = fallback_root / "reports"
+            if not os.environ.get("DATABASE_PATH"):
+                cls.DATABASE_PATH = cls.INSTANCE_DIR / "reviews.db"
+            cls.INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
+            cls.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
     @classmethod
     def is_openai_configured(cls) -> bool:
