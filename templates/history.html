@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Review History — {{ app_title }}{% endblock %}
+{% block page_heading %}Review History{% endblock %}
+
+{% block content %}
+<div class="card mb-16">
+  <form method="GET" action="{{ url_for('history') }}" class="flex-between">
+    <div class="flex-gap" style="flex:1;">
+      <input type="text" name="q" value="{{ search_query }}" class="input" style="max-width:300px;" placeholder="Search by filename...">
+      <select name="language" class="select" style="max-width:180px;">
+        <option value="">All Languages</option>
+        <option value="python" {% if filter_language == 'python' %}selected{% endif %}>Python (.py)</option>
+        <option value="javascript" {% if filter_language == 'javascript' %}selected{% endif %}>JavaScript (.js)</option>
+      </select>
+      <button type="submit" class="btn btn-primary">Filter</button>
+      {% if search_query or filter_language %}
+        <a href="{{ url_for('history') }}" class="btn">Reset</a>
+      {% endif %}
+    </div>
+    <span class="muted">{{ reviews | length }} saved review(s)</span>
+  </form>
+</div>
+
+<div class="card">
+  {% if reviews %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Timestamp (UTC)</th>
+          <th>Filename</th>
+          <th>Lang</th>
+          <th>Total Bugs</th>
+          <th>Critical</th>
+          <th>Score</th>
+          <th>Mode</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rev in reviews %}
+        <tr id="history-row-{{ rev.id }}">
+          <td class="mono">#{{ rev.id }}</td>
+          <td class="mono muted">{{ rev.created_at }}</td>
+          <td><a href="{{ url_for('review_results', review_id=rev.id) }}"><strong>{{ rev.filename }}</strong></a></td>
+          <td><span class="pill">{{ rev.language }}</span></td>
+          <td class="mono">{{ rev.summary.total }}</td>
+          <td class="mono">{{ rev.summary.severity_counts.Critical }}</td>
+          <td class="mono">
+            {{ rev.score_before.score }}
+            {% if rev.score_after %}&rarr; <strong style="color:var(--accent-green);">{{ rev.score_after.score }}</strong>{% endif %}
+          </td>
+          <td class="muted">{{ rev.analysis_mode }}</td>
+          <td>
+            <div class="flex-gap">
+              <a href="{{ url_for('review_results', review_id=rev.id) }}" class="btn btn-sm">View</a>
+              <a href="{{ url_for('refactoring_view', review_id=rev.id) }}" class="btn btn-sm">Refactor</a>
+              <a href="{{ url_for('metrics_view', review_id=rev.id) }}" class="btn btn-sm">Metrics</a>
+              <button type="button" class="btn btn-danger btn-sm" data-delete-review="{{ rev.id }}">Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted" style="margin:0;">No matching reviews found. <a href="{{ url_for('new_review') }}">Run a new code review</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("[data-delete-review]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var id = btn.getAttribute("data-delete-review");
+      if (!confirm("Delete review #" + id + " from SQLite history?")) return;
+      var res = await fetch("/api/reviews/" + id, { method: "DELETE" });
+      if (res.ok) {
+        var row = document.getElementById("history-row-" + id);
+        if (row) row.remove();
+      }
+    });
+  });
+</script>
+{% endblock %}

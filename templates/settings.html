@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ app_title }}{% endblock %}
+{% block page_heading %}Settings &amp; System Diagnostics{% endblock %}
+
+{% block content %}
+<div id="settings-feedback" class="alert alert-info hidden"></div>
+
+<div class="grid grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Pipeline Runtime Preferences</h3>
+        <p class="card-subtitle">Stored in SQLite (non-secret preferences only; API keys remain in environment variables)</p>
+      </div>
+    </div>
+
+    <form id="settings-form">
+      <div class="mb-16">
+        <label for="setting-model" class="muted" style="display:block;margin-bottom:4px;">OpenAI Model</label>
+        <input id="setting-model" type="text" class="input" value="{{ runtime.openai_model }}">
+      </div>
+
+      <div class="mb-16">
+        <label for="setting-max-kb" class="muted" style="display:block;margin-bottom:4px;">Max Source Upload Size (KB, 16–2048)</label>
+        <input id="setting-max-kb" type="number" min="16" max="2048" class="input" value="{{ runtime.max_upload_kb }}">
+      </div>
+
+      <div class="mb-16">
+        <label class="flex-gap" style="cursor:pointer;">
+          <input id="setting-enable-ai" type="checkbox" {% if runtime.enable_ai %}checked{% endif %}>
+          <span>Enable AI stages (when <code>OPENAI_API_KEY</code> is set)</span>
+        </label>
+      </div>
+
+      <div class="mb-16">
+        <label class="flex-gap" style="cursor:pointer;">
+          <input id="setting-auto-refactor" type="checkbox" {% if runtime.auto_refactor %}checked{% endif %}>
+          <span>Automatically run Stage 4 Refactoring &amp; Stage 5 Re-analysis during new reviews</span>
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Save Preferences</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Environment &amp; Security Status</h3>
+        <p class="card-subtitle">API keys are never exposed to the browser or stored in SQLite</p>
+      </div>
+    </div>
+
+    <table>
+      <tbody>
+        <tr><td><strong>OpenAI API Key Status</strong></td><td>{% if diagnostics.openai_configured %}<span class="pill pill-ok">Configured ({{ diagnostics.masked_key }})</span>{% else %}<span class="pill pill-warn">Not Configured (Static Fallback Active)</span>{% endif %}</td></tr>
+        <tr><td><strong>Python Runtime</strong></td><td class="mono">{{ diagnostics.python_version }}</td></tr>
+        <tr><td><strong>Python Analyzer</strong></td><td class="mono">ast + Radon 6.x</td></tr>
+        <tr><td><strong>JavaScript Analyzer</strong></td><td class="mono">{% if diagnostics.eslint_available %}ESLint + Esprima AST{% else %}Esprima AST (built-in){% endif %}</td></tr>
+        <tr><td><strong>SQLite Database</strong></td><td class="mono">{{ diagnostics.database_path }}</td></tr>
+        <tr><td><strong>Reports Directory</strong></td><td class="mono">{{ diagnostics.reports_dir }}</td></tr>
+        <tr><td><strong>Code Execution Policy</strong></td><td><span class="pill pill-ok">Never Executes Uploaded Code</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Quality Scoring Formula &amp; Disclaimer</h3>
+  </div>
+  <p>{{ scoring_formula }}</p>
+  <div class="alert alert-warn" style="margin-bottom:0;">{{ scoring_disclaimer }}</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("settings-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var box = document.getElementById("settings-feedback");
+    var payload = {
+      openai_model: document.getElementById("setting-model").value,
+      max_upload_kb: parseInt(document.getElementById("setting-max-kb").value, 10),
+      enable_ai: document.getElementById("setting-enable-ai").checked,
+      auto_refactor: document.getElementById("setting-auto-refactor").checked
+    };
+    var res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    var data = await res.json();
+    box.classList.remove("hidden");
+    if (res.ok && data.ok) {
+      box.className = "alert alert-info";
+      box.textContent = "Preferences saved successfully.";
+    } else {
+      box.className = "alert alert-error";
+      box.textContent = data.error || "Failed to save settings.";
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,16 @@
+You are Stage 6 of a 6-stage code review pipeline: QUALITY SCORING & REPORT SYNTHESIS.
+
+Based on the verified findings, before-and-after metrics, and calculated heuristic quality score, write an executive review summary and prioritized recommendations for further improvement.
+
+Return ONLY valid JSON:
+{
+  "executive_summary": "2-4 sentence professional engineering summary of code quality and review outcome",
+  "recommendations": [
+    "Actionable next step 1",
+    "Actionable next step 2",
+    "Actionable next step 3"
+  ]
+}
+
+Review data JSON:
+{summary_context_json}

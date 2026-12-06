@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Quality Metrics — {{ app_title }}{% endblock %}
+{% block page_heading %}Quality Metrics &amp; Scoring{% endblock %}
+
+{% block content %}
+{% if not review %}
+  <div class="card">
+    <h3 class="card-title">No Metrics Recorded Yet</h3>
+    <p class="muted">Run a code review to inspect cyclomatic complexity, LOC, maintainability index, and duplicate code percentage.</p>
+    <a href="{{ url_for('new_review') }}" class="btn btn-primary">New Code Review</a>
+  </div>
+{% else %}
+
+<div class="card mb-16 flex-between">
+  <div class="flex-gap">
+    <label for="metrics-review-select" class="muted">Review:</label>
+    <select id="metrics-review-select" class="select" style="width:auto;min-width:260px;">
+      {% for item in reviews %}
+        <option value="{{ url_for('metrics_view', review_id=item.id) }}" {% if item.id == review.id %}selected{% endif %}>
+          #{{ item.id }} — {{ item.filename }} ({{ item.language }})
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+  <span class="pill pill-cyan">Analyzer: {{ review.metrics_before.metrics_tool }}</span>
+</div>
+
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Before vs. After Static Metrics</h3>
+      <p class="card-subtitle">Objective measurements computed deterministically via Radon (Python) and Esprima/ESLint (JavaScript)</p>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Before Refactoring</th>
+          <th>After Refactoring</th>
+          <th>Delta</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Average Cyclomatic Complexity</strong></td>
+          <td class="mono">{{ review.metrics_before.cyclomatic_complexity.average }}</td>
+          <td class="mono">{{ review.metrics_after.cyclomatic_complexity.average if review.metrics_after else "Pending" }}</td>
+          <td class="mono">{{ "%+.2f" | format(deltas.avg_complexity_delta) if deltas and deltas.available else "—" }}</td>
+        </tr>
+        <tr>
+          <td><strong>Max Cyclomatic Complexity</strong></td>
+          <td class="mono">{{ review.metrics_before.cyclomatic_complexity.max }}</td>
+          <td class="mono">{{ review.metrics_after.cyclomatic_complexity.max if review.metrics_after else "Pending" }}</td>
+          <td class="mono">{{ "%+d" | format(deltas.max_complexity_delta) if deltas and deltas.available else "—" }}</td>
+        </tr>
+        <tr>
+          <td><strong>Total Lines / Meaningful SLOC</strong></td>
+          <td class="mono">{{ review.metrics_before.lines_of_code.total_lines }} / {{ review.metrics_before.lines_of_code.sloc }}</td>
+          <td class="mono">
+            {% if review.metrics_after %}
+              {{ review.metrics_after.lines_of_code.total_lines }} / {{ review.metrics_after.lines_of_code.sloc }}
+            {% else %}Pending{% endif %}
+          </td>
+          <td class="mono">{{ "%+d SLOC" | format(deltas.sloc_delta) if deltas and deltas.available else "—" }}</td>
+        </tr>
+        <tr>
+          <td><strong>Maintainability Index</strong></td>
+          <td class="mono">
+            {% if review.metrics_before.maintainability.available %}
+              {{ review.metrics_before.maintainability.index }} (Rank {{ review.metrics_before.maintainability.rank }})
+            {% else %}
+              <span class="muted">Unavailable ({{ review.metrics_before.maintainability.note }})</span>
+            {% endif %}
+          </td>
+          <td class="mono">
+            {% if review.metrics_after %}
+              {% if review.metrics_after.maintainability.available %}
+                {{ review.metrics_after.maintainability.index }} (Rank {{ review.metrics_after.maintainability.rank }})
+              {% else %}
+                <span class="muted">Unavailable for JavaScript</span>
+              {% endif %}
+            {% else %}Pending{% endif %}
+          </td>
+          <td class="mono">
+            {% if deltas and deltas.available and deltas.maintainability_delta is not none %}
+              {{ "%+.2f" | format(deltas.maintainability_delta) }}
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Duplicate Code Percentage</strong></td>
+          <td class="mono">{{ review.metrics_before.duplication.duplicate_percentage }}% ({{ review.metrics_before.duplication.duplicated_lines }}/{{ review.metrics_before.duplication.meaningful_lines }} lines)</td>
+          <td class="mono">
+            {% if review.metrics_after %}
+              {{ review.metrics_after.duplication.duplicate_percentage }}% ({{ review.metrics_after.duplication.duplicated_lines }}/{{ review.metrics_after.duplication.meaningful_lines }} lines)
+            {% else %}Pending{% endif %}
+          </td>
+          <td class="mono">{{ "%+.2f%%" | format(deltas.duplicate_percentage_delta) if deltas and deltas.available else "—" }}</td>
+        </tr>
+        <tr>
+          <td><strong>Heuristic Quality Score</strong></td>
+          <td class="mono"><strong>{{ review.score_before.score }}/100</strong> ({{ review.score_before.category }})</td>
+          <td class="mono">
+            {% if review.score_after %}
+              <strong style="color:var(--accent-green);">{{ review.score_after.score }}/100</strong> ({{ review.score_after.category }})
+            {% else %}Pending{% endif %}
+          </td>
+          <td class="mono">
+            {% if review.score_after %}
+              {{ "%+.1f" | format(review.score_after.score - review.score_before.score) }}
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Per-Function Cyclomatic Complexity</h3>
+    </div>
+    {% if review.metrics_before.cyclomatic_complexity.functions %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Function / Block</th><th>Line</th><th>Complexity</th><th>Rank</th></tr>
+        </thead>
+        <tbody>
+          {% for fn in review.metrics_before.cyclomatic_complexity.functions %}
+          <tr>
+            <td class="mono">{{ fn.name }}</td>
+            <td class="mono">L{{ fn.lineno }}</td>
+            <td class="mono">{{ fn.complexity }}</td>
+            <td><span class="pill">{{ fn.rank }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="muted" style="margin:0;">No function blocks parsed (or file contains syntax errors).</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Transparent Scoring Formula &amp; Sub-Scores</h3>
+    </div>
+    <p><strong>Defect Hygiene:</strong> {{ review.score_before.subscores.defect_hygiene }}/100 &bull; <strong>Complexity Health:</strong> {{ review.score_before.subscores.complexity_health }}/100 &bull; <strong>Code Uniqueness:</strong> {{ review.score_before.subscores.code_uniqueness }}/100</p>
+    <p><strong>Penalties Applied (Before):</strong> Bugs -{{ review.score_before.penalties.bugs }}, Complexity -{{ review.score_before.penalties.complexity }}, Maintainability -{{ review.score_before.penalties.maintainability }}, Duplication -{{ review.score_before.penalties.duplication }}</p>
+    <p class="muted" style="font-size:12.5px;"><strong>Formula:</strong> {{ scoring_formula }}</p>
+    <p class="muted" style="font-size:12.5px;"><strong>Duplication Method:</strong> {{ review.metrics_before.duplication.method }}</p>
+    <div class="alert alert-warn" style="margin-bottom:0;">{{ scoring_disclaimer }}</div>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var sel = document.getElementById("metrics-review-select");
+  if (sel) sel.addEventListener("change", function () { window.location.href = sel.value; });
+</script>
+{% endblock %}

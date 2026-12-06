@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}{% if review %}Review #{{ review.id }} — {{ review.filename }}{% else %}Review Not Found{% endif %}{% endblock %}
+{% block page_heading %}{% if review %}Review #{{ review.id }}: {{ review.filename }}{% else %}Review Not Found{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  {% if review %}
+    <a href="{{ url_for('api_download_report', review_id=review.id, fmt='json') }}" class="btn btn-sm">Download JSON</a>
+    <a href="{{ url_for('api_download_report', review_id=review.id, fmt='markdown') }}" class="btn btn-sm">Download Markdown</a>
+    <a href="{{ url_for('api_download_report', review_id=review.id, fmt='html') }}" class="btn btn-sm">Download HTML</a>
+    <a href="{{ url_for('refactoring_view', review_id=review.id) }}" class="btn btn-primary btn-sm">Open Refactoring</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% if not review %}
+  <div class="card">
+    <h3 class="card-title">Review Not Found</h3>
+    <p class="muted">The requested review record does not exist in SQLite.</p>
+    <a href="{{ url_for('history') }}" class="btn">Back to Review History</a>
+  </div>
+{% else %}
+
+<div class="alert alert-info flex-between">
+  <div>
+    <strong>Analysis Mode:</strong> {{ review.analysis_mode }} &bull;
+    <strong>Language:</strong> {{ review.language }} &bull;
+    <strong>Input:</strong> {{ review.input_method }} &bull;
+    <strong>Timestamp:</strong> {{ review.created_at }}
+  </div>
+  <span class="pill pill-cyan">SHA-256: {{ review.sha256[:12] }}...</span>
+</div>
+
+<div class="grid grid-4 mb-16">
+  <div class="kpi-card">
+    <div class="kpi-label">Quality Score (Before)</div>
+    <div class="kpi-value accent">{{ review.score_before.score }}<span style="font-size:14px;color:var(--text-muted);">/100</span></div>
+    <div class="kpi-hint">{{ review.score_before.category }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Quality Score (After)</div>
+    {% if review.score_after %}
+      <div class="kpi-value success">{{ review.score_after.score }}<span style="font-size:14px;color:var(--text-muted);">/100</span></div>
+      <div class="kpi-hint">{{ review.score_after.category }} ({{ "%+.1f" | format(review.score_after.score - review.score_before.score) }})</div>
+    {% else %}
+      <div class="kpi-value muted">Pending</div>
+      <div class="kpi-hint"><a href="{{ url_for('refactoring_view', review_id=review.id) }}">Generate refactoring</a></div>
+    {% endif %}
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Findings</div>
+    <div class="kpi-value">{{ review.summary.total }}</div>
+    <div class="kpi-hint">Crit: {{ review.summary.severity_counts.Critical }} | High: {{ review.summary.severity_counts.High }} | Med: {{ review.summary.severity_counts.Medium }} | Low: {{ review.summary.severity_counts.Low }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Avg Complexity / SLOC</div>
+    <div class="kpi-value">{{ review.metrics_before.cyclomatic_complexity.average }} <span style="font-size:14px;color:var(--text-muted);">/ {{ review.metrics_before.lines_of_code.sloc }}</span></div>
+    <div class="kpi-hint">Duplicate code: {{ review.metrics_before.duplication.duplicate_percentage }}%</div>
+  </div>
+</div>
+
+<div class="grid grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Stage 1: Source Understanding &amp; Summary</h3>
+    </div>
+    <p>{{ review.report_summary.executive_summary }}</p>
+    <p class="muted"><strong>Purpose:</strong> {{ review.understanding.purpose }}</p>
+    <p class="muted"><strong>Entry Points:</strong> {{ review.understanding.entry_points | join(", ") if review.understanding.entry_points else "Module-level script" }}</p>
+    <p class="muted" style="margin-bottom:0;"><strong>Dependencies:</strong> {{ review.understanding.external_dependencies | join(", ") if review.understanding.external_dependencies else "None detected" }}</p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Transparent Score Breakdown</h3>
+      <span class="pill">{{ review.score_before.category }}</span>
+    </div>
+    <ul style="margin:0 0 10px 18px;padding:0;">
+      {% for reason in review.score_before.reduction_reasons %}
+        <li>{{ reason }}</li>
+      {% endfor %}
+    </ul>
+    <p class="muted" style="font-size:12px;margin-bottom:4px;"><strong>Formula:</strong> {{ scoring_formula }}</p>
+    <p class="muted" style="font-size:12px;margin:0;">{{ scoring_disclaimer }}</p>
+  </div>
+</div>
+
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Stage 2 &amp; 3: Classified Findings ({{ review.findings | length }})</h3>
+      <p class="card-subtitle">Filter by bug category or severity</p>
+    </div>
+    <div class="flex-gap">
+      <select id="filter-cat" class="select" style="width:auto;">
+        <option value="all">All Categories</option>
+        <option value="syntax">Syntax ({{ review.summary.category_counts.syntax }})</option>
+        <option value="logic">Logic ({{ review.summary.category_counts.logic }})</option>
+        <option value="security">Security ({{ review.summary.category_counts.security }})</option>
+        <option value="performance">Performance ({{ review.summary.category_counts.performance }})</option>
+        <option value="style">Style ({{ review.summary.category_counts.style }})</option>
+      </select>
+      <select id="filter-sev" class="select" style="width:auto;">
+        <option value="all">All Severities</option>
+        <option value="Critical">Critical ({{ review.summary.severity_counts.Critical }})</option>
+        <option value="High">High ({{ review.summary.severity_counts.High }})</option>
+        <option value="Medium">Medium ({{ review.summary.severity_counts.Medium }})</option>
+        <option value="Low">Low ({{ review.summary.severity_counts.Low }})</option>
+      </select>
+    </div>
+  </div>
+
+  {% if review.findings %}
+  <div class="table-wrap">
+    <table id="findings-table">
+      <thead>
+        <tr>
+          <th>Line</th>
+          <th>Severity</th>
+          <th>Category</th>
+          <th>Description &amp; Why It Is a Problem</th>
+          <th>Suggested Correction</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in review.findings %}
+        <tr data-cat="{{ f.type }}" data-sev="{{ f.severity }}">
+          <td class="mono">L{{ f.line }}</td>
+          <td><span class="badge badge-{{ f.severity | lower }}">{{ f.severity }}</span></td>
+          <td><span class="badge badge-cat">{{ f.type }}</span></td>
+          <td>
+            <strong>{{ f.description }}</strong>
+            <div class="muted" style="margin-top:4px;">{{ f.why_problem }}</div>
+          </td>
+          <td>{{ f.suggestion }}</td>
+          <td class="mono muted">{{ f.source }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted" style="margin:0;">No issues detected. The pipeline returned an empty findings list.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Original Source Code (Preserved Unmodified)</h3>
+      <p class="card-subtitle">{{ review.filename }} &bull; {{ numbered_original | length }} lines</p>
+    </div>
+    <div class="flex-gap">
+      <a href="{{ url_for('metrics_view', review_id=review.id) }}" class="btn btn-sm">Detailed Metrics</a>
+      <a href="{{ url_for('refactoring_view', review_id=review.id) }}" class="btn btn-sm">Refactoring Workspace</a>
+    </div>
+  </div>
+  <div class="code-viewer">
+    {% for ln in numbered_original %}
+      <div class="code-line"><span class="line-num">{{ ln.number }}</span><span class="line-text">{{ ln.text }}</span></div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var catSel = document.getElementById("filter-cat");
+    var sevSel = document.getElementById("filter-sev");
+    var rows = document.querySelectorAll("#findings-table tbody tr");
+    if (!catSel || !sevSel) return;
+    function applyFilters() {
+      var cat = catSel.value;
+      var sev = sevSel.value;
+      rows.forEach(function (r) {
+        var okCat = cat === "all" || r.getAttribute("data-cat") === cat;
+        var okSev = sev === "all" || r.getAttribute("data-sev") === sev;
+        r.style.display = (okCat && okSev) ? "" : "none";
+      });
+    }
+    catSel.addEventListener("change", applyFilters);
+    sevSel.addEventListener("change", applyFilters);
+  })();
+</script>
+{% endblock %}

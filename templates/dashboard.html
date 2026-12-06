@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ app_title }}{% endblock %}
+{% block page_heading %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="grid grid-4 mb-16">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Code Reviews</div>
+    <div class="kpi-value accent">{{ stats.total_reviews }}</div>
+    <div class="kpi-hint">Persisted in SQLite history</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Bugs Detected</div>
+    <div class="kpi-value">{{ stats.total_bugs }}</div>
+    <div class="kpi-hint">Static + AI deduplicated findings</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Critical Issues</div>
+    <div class="kpi-value danger">{{ stats.critical_issues }}</div>
+    <div class="kpi-hint">Require immediate remediation</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Average Quality Score</div>
+    <div class="kpi-value success">{{ stats.average_quality_score if stats.total_reviews > 0 else "—" }}{% if stats.total_reviews > 0 %}<span style="font-size:15px;color:var(--text-muted);">/100</span>{% endif %}</div>
+    <div class="kpi-hint">Heuristic score across reviews</div>
+  </div>
+</div>
+
+{% if stats.total_reviews == 0 %}
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Welcome to PROGRAM 04 — THE REVIEW PIPELINE</h3>
+      <p class="card-subtitle">No saved code reviews in SQLite yet. All dashboard statistics and charts reflect real persisted reviews.</p>
+    </div>
+    <a href="{{ url_for('new_review') }}" class="btn btn-primary">Start First Code Review</a>
+  </div>
+  <p class="muted" style="margin:0;">
+    Upload a <code>.py</code> or <code>.js</code> file, paste code into the editor, or load one of the included vulnerable sample files on the New Code Review page.
+  </p>
+</div>
+{% endif %}
+
+<div class="grid grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Bug Severity Distribution</h3>
+        <p class="card-subtitle">Critical, High, Medium, and Low findings across all reviews</p>
+      </div>
+    </div>
+    <div id="severity-chart" class="chart-box"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Bug Category Distribution</h3>
+        <p class="card-subtitle">Syntax, Logic, Security, Performance, and Style</p>
+      </div>
+    </div>
+    <div id="category-chart" class="chart-box"></div>
+  </div>
+</div>
+
+<div class="grid grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Quality Score History</h3>
+        <p class="card-subtitle">Chronological heuristic quality scores (0–100)</p>
+      </div>
+    </div>
+    <div id="score-history-chart" class="chart-box"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Before-and-After Improvement</h3>
+        <p class="card-subtitle">Initial score vs post-refactoring re-analysis score</p>
+      </div>
+    </div>
+    <div id="before-after-chart" class="chart-box"></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Recent Reviews</h3>
+      <p class="card-subtitle">Latest saved pipeline runs</p>
+    </div>
+    <a href="{{ url_for('history') }}" class="btn btn-sm">View All History</a>
+  </div>
+
+  {% if stats.recent_reviews %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>File</th>
+          <th>Language</th>
+          <th>Issues</th>
+          <th>Critical</th>
+          <th>Score (Before &rarr; After)</th>
+          <th>Mode</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rev in stats.recent_reviews %}
+        <tr>
+          <td class="mono">#{{ rev.id }}</td>
+          <td><a href="{{ url_for('review_results', review_id=rev.id) }}"><strong>{{ rev.filename }}</strong></a></td>
+          <td><span class="pill">{{ rev.language }}</span></td>
+          <td class="mono">{{ rev.summary.total }}</td>
+          <td class="mono">{{ rev.summary.severity_counts.Critical }}</td>
+          <td class="mono">
+            {{ rev.score_before.score }}/100
+            {% if rev.score_after %}
+              &rarr; <strong style="color:var(--accent-green);">{{ rev.score_after.score }}/100</strong>
+            {% endif %}
+          </td>
+          <td class="muted">{{ rev.analysis_mode }}</td>
+          <td>
+            <div class="flex-gap">
+              <a href="{{ url_for('review_results', review_id=rev.id) }}" class="btn btn-sm">Results</a>
+              <a href="{{ url_for('refactoring_view', review_id=rev.id) }}" class="btn btn-sm">Refactor</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted" style="margin:0;">No reviews recorded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.renderDashboardCharts({{ stats | tojson }});
+</script>
+{% endblock %}

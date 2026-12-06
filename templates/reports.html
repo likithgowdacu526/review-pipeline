@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Reports — {{ app_title }}{% endblock %}
+{% block page_heading %}Review Reports{% endblock %}
+
+{% block content %}
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">15-Section Structured Reports (JSON, Markdown, HTML)</h3>
+      <p class="card-subtitle">Download or preview comprehensive reports generated directly from saved SQLite review data.</p>
+    </div>
+  </div>
+
+  {% if reviews %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Review</th>
+          <th>File</th>
+          <th>Language</th>
+          <th>Issues</th>
+          <th>Score</th>
+          <th>Download Formats</th>
+          <th>Preview</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rev in reviews %}
+        <tr>
+          <td class="mono">#{{ rev.id }}</td>
+          <td><strong>{{ rev.filename }}</strong></td>
+          <td><span class="pill">{{ rev.language }}</span></td>
+          <td class="mono">{{ rev.summary.total }}</td>
+          <td class="mono">{{ rev.score_before.score }}{% if rev.score_after %} &rarr; {{ rev.score_after.score }}{% endif %}</td>
+          <td>
+            <div class="flex-gap">
+              <a href="{{ url_for('api_download_report', review_id=rev.id, fmt='json') }}" class="btn btn-sm">JSON</a>
+              <a href="{{ url_for('api_download_report', review_id=rev.id, fmt='markdown') }}" class="btn btn-sm">Markdown</a>
+              <a href="{{ url_for('api_download_report', review_id=rev.id, fmt='html') }}" class="btn btn-primary btn-sm">HTML</a>
+            </div>
+          </td>
+          <td>
+            <button type="button" class="btn btn-sm" data-preview-report="{{ rev.id }}" data-fmt="markdown">Preview MD</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted" style="margin:0;">No reviews available to generate reports. <a href="{{ url_for('new_review') }}">Run a code review</a> first.</p>
+  {% endif %}
+</div>
+
+<div id="report-preview-card" class="card hidden">
+  <div class="card-header">
+    <h3 class="card-title" id="report-preview-title">Report Preview</h3>
+    <button type="button" class="btn btn-sm" id="close-report-preview">Close</button>
+  </div>
+  <pre id="report-preview-body" class="code-viewer" style="padding:14px;white-space:pre-wrap;margin:0;"></pre>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("[data-preview-report]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var id = btn.getAttribute("data-preview-report");
+      var fmt = btn.getAttribute("data-fmt");
+      var res = await fetch("/api/reports/" + id + "/download/" + fmt + "?preview=1");
+      var txt = await res.text();
+      document.getElementById("report-preview-title").textContent = "Markdown Report Preview — Review #" + id;
+      document.getElementById("report-preview-body").textContent = txt;
+      document.getElementById("report-preview-card").classList.remove("hidden");
+    });
+  });
+  var closeBtn = document.getElementById("close-report-preview");
+  if (closeBtn) {
+    closeBtn.addEventListener("click", function () {
+      document.getElementById("report-preview-card").classList.add("hidden");
+    });
+  }
+</script>
+{% endblock %}

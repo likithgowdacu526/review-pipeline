@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ app_title }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-badge">PROGRAM 04</div>
+        <h1 class="brand-title">THE REVIEW PIPELINE</h1>
+        <p class="brand-sub">AI Code Review, Refactoring &amp; Quality Scoring</p>
+      </div>
+
+      <ul class="nav-list">
+        <li>
+          <a href="{{ url_for('dashboard') }}" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+            <span class="nav-num">01</span><span>Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('new_review') }}" class="nav-link {% if active_page == 'review' %}active{% endif %}">
+            <span class="nav-num">02</span><span>New Code Review</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('history') }}" class="nav-link {% if active_page == 'history' %}active{% endif %}">
+            <span class="nav-num">03</span><span>Review History</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('refactoring_view') }}" class="nav-link {% if active_page == 'refactoring' %}active{% endif %}">
+            <span class="nav-num">04</span><span>Refactoring</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('metrics_view') }}" class="nav-link {% if active_page == 'metrics' %}active{% endif %}">
+            <span class="nav-num">05</span><span>Quality Metrics</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('reports_view') }}" class="nav-link {% if active_page == 'reports' %}active{% endif %}">
+            <span class="nav-num">06</span><span>Reports</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('settings_view') }}" class="nav-link {% if active_page == 'settings' %}active{% endif %}">
+            <span class="nav-num">07</span><span>Settings</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <div>Static Sandbox: <strong>No Execution</strong></div>
+        <div class="mt-16" style="margin-top:6px;">
+          {% if openai_configured %}
+            <span class="pill pill-ok">AI Engine Configured</span>
+          {% else %}
+            <span class="pill pill-warn">Static Fallback Mode</span>
+          {% endif %}
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <h2 class="topbar-title">{% block page_heading %}{{ app_title }}{% endblock %}</h2>
+        <div class="topbar-meta">
+          {% block topbar_actions %}
+            <a href="{{ url_for('new_review') }}" class="btn btn-primary btn-sm">+ New Code Review</a>
+          {% endblock %}
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}Refactoring &amp; Re-analysis — {{ app_title }}{% endblock %}
+{% block page_heading %}Refactoring &amp; Re-analysis{% endblock %}
+
+{% block content %}
+{% if not review %}
+  <div class="card">
+    <h3 class="card-title">No Reviews Available</h3>
+    <p class="muted">Run a code review first to inspect or generate refactored code.</p>
+    <a href="{{ url_for('new_review') }}" class="btn btn-primary">New Code Review</a>
+  </div>
+{% else %}
+
+<div class="card mb-16">
+  <div class="flex-between">
+    <div class="flex-gap">
+      <label for="refactor-review-select" class="muted">Selected Review:</label>
+      <select id="refactor-review-select" class="select" style="width:auto;min-width:260px;">
+        {% for item in reviews %}
+          <option value="{{ url_for('refactoring_view', review_id=item.id) }}" {% if item.id == review.id %}selected{% endif %}>
+            #{{ item.id }} — {{ item.filename }} ({{ item.language }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="flex-gap">
+      <button type="button" id="btn-ai-refactor" class="btn btn-primary" {% if not openai_configured %}title="Requires OPENAI_API_KEY"{% endif %}>
+        Generate AI Refactoring
+      </button>
+      <button type="button" id="btn-static-refactor" class="btn">
+        Apply Safe Static Cleanups
+      </button>
+      <a href="{{ url_for('review_results', review_id=review.id) }}" class="btn">Back to Results</a>
+    </div>
+  </div>
+</div>
+
+<div id="refactor-status-msg" class="alert alert-info {% if not review.refactoring %}hidden{% endif %}">
+  {% if review.refactoring %}
+    <strong>{{ review.refactoring.status_label }}:</strong> {{ review.refactoring.summary }}
+  {% endif %}
+</div>
+<div id="refactor-error-msg" class="alert alert-error hidden"></div>
+
+<div class="grid grid-2 mb-16">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Detected Issues ({{ review.findings | length }})</h3>
+    </div>
+    {% if review.findings %}
+      <ul style="margin:0;padding-left:18px;max-height:240px;overflow:auto;">
+        {% for f in review.findings %}
+          <li style="margin-bottom:8px;">
+            <span class="badge badge-{{ f.severity | lower }}">{{ f.severity }}</span>
+            <span class="mono">L{{ f.line }}</span> [{{ f.type }}] — {{ f.description }}
+            <div class="muted" style="font-size:12px;">Suggestion: {{ f.suggestion }}</div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted" style="margin:0;">No issues detected in the original source.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Refactoring Decisions &amp; Rationale</h3>
+    </div>
+    {% if review.refactoring and review.refactoring.decisions %}
+      <ul style="margin:0;padding-left:18px;max-height:240px;overflow:auto;">
+        {% for dec in review.refactoring.decisions %}
+          <li style="margin-bottom:8px;">
+            <strong>{{ dec.title }}</strong> <span class="muted">({{ dec.lines_affected }})</span><br>
+            <span class="muted">{{ dec.rationale }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted" style="margin:0;">
+        {% if not openai_configured %}
+          AI Refactoring requires <code>OPENAI_API_KEY</code>. You may apply conservative static cleanups above or edit refactored code below and re-analyze. Original source is never overwritten.
+        {% else %}
+          Click "Generate AI Refactoring" above to produce structured improvements and rationale.
+        {% endif %}
+      </p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Before-and-After Side-by-Side Comparison</h3>
+      <p class="card-subtitle">
+        Original source is preserved unmodified.
+        {% if diff_data %}
+          Changes: +{{ diff_data.stats.added }} added, -{{ diff_data.stats.removed }} removed, ~{{ diff_data.stats.changed }} modified
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  {% if diff_data %}
+  <div class="table-wrap" style="max-height:440px;overflow:auto;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);">
+    <table class="diff-table">
+      <thead>
+        <tr>
+          <th style="width:42px;">#</th>
+          <th style="width:48%;">Original Source</th>
+          <th style="width:42px;">#</th>
+          <th style="width:48%;">Refactored Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in diff_data.rows %}
+        <tr>
+          <td class="diff-num">{{ row.left_num or "" }}</td>
+          <td class="{% if row.kind == 'removed' %}diff-removed{% elif row.kind == 'changed' %}diff-changed-left{% endif %}">{{ row.left_text }}</td>
+          <td class="diff-num">{{ row.right_num or "" }}</td>
+          <td class="{% if row.kind == 'added' %}diff-added{% elif row.kind == 'changed' %}diff-changed-right{% endif %}">{{ row.right_text }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="code-viewer">
+      {% for ln in review.original_code.splitlines() %}
+        <div class="code-line"><span class="line-num">{{ loop.index }}</span><span class="line-text">{{ ln }}</span></div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Edit / Verify Refactored Code (Stage 5 Re-Analysis)</h3>
+      <p class="card-subtitle">Modify or paste refactored code below and re-run static + AI verification without altering the original source.</p>
+    </div>
+    <button type="button" id="btn-manual-reanalyze" class="btn btn-primary">Re-Analyze Refactored Code</button>
+  </div>
+  <textarea id="refactored-editor" class="textarea code-input">{{ review.refactored_code or review.original_code }}</textarea>
+</div>
+
+{% if review.reanalysis %}
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Stage 5: Verification &amp; Re-Analysis Report</h3>
+      <p class="card-subtitle">{{ review.reanalysis.verification_note }}</p>
+    </div>
+    {% if review.reanalysis.appears_successful %}
+      <span class="pill pill-ok">Refactoring Appears Successful</span>
+    {% else %}
+      <span class="pill pill-warn">Needs Further Remediation</span>
+    {% endif %}
+  </div>
+
+  <div class="grid grid-4 mb-16">
+    <div class="kpi-card">
+      <div class="kpi-label">Issues Before &rarr; After</div>
+      <div class="kpi-value">{{ review.reanalysis.total_before }} &rarr; {{ review.reanalysis.total_after }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Resolved Issues</div>
+      <div class="kpi-value success">{{ review.reanalysis.resolved | length }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Remaining / New</div>
+      <div class="kpi-value">{{ review.reanalysis.remaining | length }} / <span style="color:var(--sev-critical);">{{ review.reanalysis.newly_introduced | length }}</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Score Improvement</div>
+      <div class="kpi-value accent">{{ "%+.1f" | format(review.reanalysis.score_delta) }}</div>
+      <div class="kpi-hint">{{ review.score_before.score }} &rarr; {{ review.reanalysis.score_after.score }}/100</div>
+    </div>
+  </div>
+
+  <div class="grid grid-3 mb-16">
+    <div>
+      <h4 style="margin-top:0;color:var(--accent-green);">Resolved ({{ review.reanalysis.resolved | length }})</h4>
+      <ul style="padding-left:18px;margin:0;">
+        {% for item in review.reanalysis.resolved %}
+          <li>L{{ item.line }} [{{ item.type }}] {{ item.description }}</li>
+        {% else %}
+          <li class="muted">None resolved yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <h4 style="margin-top:0;color:var(--sev-medium);">Remaining ({{ review.reanalysis.remaining | length }})</h4>
+      <ul style="padding-left:18px;margin:0;">
+        {% for item in review.reanalysis.remaining %}
+          <li>L{{ item.line }} [{{ item.severity }}] {{ item.description }}</li>
+        {% else %}
+          <li class="muted">No remaining issues.</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <h4 style="margin-top:0;color:var(--sev-critical);">Newly Introduced ({{ review.reanalysis.newly_introduced | length }})</h4>
+      <ul style="padding-left:18px;margin:0;">
+        {% for item in review.reanalysis.newly_introduced %}
+          <li>L{{ item.line }} [{{ item.severity }}] {{ item.description }}</li>
+        {% else %}
+          <li class="muted">None introduced.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="alert alert-warn" style="margin-bottom:0;">
+    <strong>Verification Limitations:</strong> {{ review.reanalysis.limitations }}
+  </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if review %}
+<script>
+  (function () {
+    var sel = document.getElementById("refactor-review-select");
+    if (sel) {
+      sel.addEventListener("change", function () { window.location.href = sel.value; });
+    }
+    var errBox = document.getElementById("refactor-error-msg");
+    function showErr(msg) {
+      errBox.textContent = msg;
+      errBox.classList.remove("hidden");
+    }
+
+    async function triggerRefactor(mode) {
+      errBox.classList.add("hidden");
+      var btn = mode === "ai" ? document.getElementById("btn-ai-refactor") : document.getElementById("btn-static-refactor");
+      var origLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Processing...";
+      try {
+        var res = await fetch("/api/reviews/{{ review.id }}/refactor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: mode })
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok) {
+          showErr(data.error || "Refactoring could not be completed.");
+          btn.disabled = false;
+          btn.textContent = origLabel;
+          return;
+        }
+        window.location.reload();
+      } catch (e) {
+        showErr("Request failed: " + e.message);
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
+    }
+
+    var aiBtn = document.getElementById("btn-ai-refactor");
+    var staticBtn = document.getElementById("btn-static-refactor");
+    var reanalyzeBtn = document.getElementById("btn-manual-reanalyze");
+
+    if (aiBtn) aiBtn.addEventListener("click", function () { triggerRefactor("ai"); });
+    if (staticBtn) staticBtn.addEventListener("click", function () { triggerRefactor("static"); });
+
+    if (reanalyzeBtn) {
+      reanalyzeBtn.addEventListener("click", async function () {
+        errBox.classList.add("hidden");
+        reanalyzeBtn.disabled = true;
+        reanalyzeBtn.textContent = "Re-analyzing...";
+        try {
+          var code = document.getElementById("refactored-editor").value;
+          var res = await fetch("/api/reviews/{{ review.id }}/reanalyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refactored_code: code })
+          });
+          var data = await res.json();
+          if (!res.ok || !data.ok) {
+            showErr(data.error || "Re-analysis failed.");
+            reanalyzeBtn.disabled = false;
+            reanalyzeBtn.textContent = "Re-Analyze Refactored Code";
+            return;
+          }
+          window.location.reload();
+        } catch (e) {
+          showErr("Request failed: " + e.message);
+          reanalyzeBtn.disabled = false;
+          reanalyzeBtn.textContent = "Re-Analyze Refactored Code";
+        }
+      });
+    }
+  })();
+</script>
+{% endif %}
+{% endblock %}

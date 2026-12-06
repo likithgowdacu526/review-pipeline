@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}New Code Review — {{ app_title }}{% endblock %}
+{% block page_heading %}New Code Review{% endblock %}
+
+{% block content %}
+{% if not openai_configured %}
+<div class="alert alert-warn">
+  <strong>Static Analysis Mode:</strong> <code>OPENAI_API_KEY</code> is not configured in the environment. Deterministic AST/static analysis, complexity metrics, quality scoring, and reports work fully; AI review and AI refactoring will be clearly marked as unavailable until a key is configured.
+</div>
+{% endif %}
+
+<div id="ingest-error-box" class="alert alert-error hidden"></div>
+
+<div class="card mb-16">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Step 1: Source Code Ingestion</h3>
+      <p class="card-subtitle">Upload a <code>.py</code> or <code>.js</code> file (max {{ runtime.max_upload_kb }} KB) or paste code into the editor. Uploaded code is never executed.</p>
+    </div>
+    <div class="flex-gap">
+      <button type="button" class="btn btn-sm" data-load-sample="vulnerable.py">Load vulnerable.py</button>
+      <button type="button" class="btn btn-sm" data-load-sample="vulnerable.js">Load vulnerable.js</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-review-tab="upload">Upload File (.py / .js)</button>
+    <button type="button" class="tab-btn" data-review-tab="paste">Paste Source Code</button>
+  </div>
+
+  <div id="tab-upload">
+    <form id="upload-form">
+      <input type="file" id="code-file-input" name="file" accept=".py,.js" class="hidden">
+      <div id="file-dropzone" class="dropzone">
+        <div style="font-size:15px;font-weight:600;margin-bottom:6px;">Drop a Python (.py) or JavaScript (.js) file here, or click to browse</div>
+        <div id="selected-file-label" class="muted">No file selected</div>
+      </div>
+      <div class="mt-16 flex-between">
+        <span class="muted">Files are parsed safely with AST/Esprima only — zero execution.</span>
+        <button type="submit" class="btn btn-primary">Preview Source Code</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="tab-paste" class="hidden">
+    <form id="paste-form">
+      <div class="grid grid-2 mb-16">
+        <div>
+          <label for="paste-language" class="muted" style="display:block;margin-bottom:4px;">Language</label>
+          <select id="paste-language" class="select">
+            <option value="python">Python (.py)</option>
+            <option value="javascript">JavaScript (.js)</option>
+          </select>
+        </div>
+        <div>
+          <label for="paste-filename" class="muted" style="display:block;margin-bottom:4px;">Optional Filename</label>
+          <input id="paste-filename" type="text" class="input" placeholder="e.g., auth_service.py or handler.js">
+        </div>
+      </div>
+      <div class="mb-16">
+        <label for="paste-source" class="muted" style="display:block;margin-bottom:4px;">Source Code</label>
+        <textarea id="paste-source" class="textarea code-input" placeholder="Paste your Python or JavaScript code here..."></textarea>
+      </div>
+      <div class="flex-between">
+        <span class="muted">Code will be displayed with line numbers for confirmation before analysis.</span>
+        <button type="submit" class="btn btn-primary">Preview Source Code</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="staging-preview-card" class="card hidden">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Step 2: Confirm Source Before Analysis — <span id="preview-filename" class="mono"></span></h3>
+      <p class="card-subtitle" id="preview-meta"></p>
+    </div>
+    <span id="preview-language" class="pill pill-cyan"></span>
+  </div>
+
+  <div id="preview-code-lines" class="code-viewer mb-16"></div>
+
+  <div class="flex-between">
+    <label class="flex-gap" style="cursor:pointer;">
+      <input type="checkbox" id="run-refactoring-toggle" {% if runtime.auto_refactor %}checked{% endif %}>
+      <span>Attempt Stage 4 AI Refactoring &amp; Stage 5 Re-analysis when OpenAI is configured</span>
+    </label>
+    <div class="flex-gap">
+      <button type="button" id="cancel-analyze-btn" class="btn btn-danger">Cancel</button>
+      <button type="button" id="confirm-analyze-btn" class="btn btn-primary">Confirm &amp; Run Analysis</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.initReviewPage();
+</script>
+{% endblock %}
